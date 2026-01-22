@@ -1,0 +1,26 @@
+meta {
+  name: Delete Session
+  type: http
+  seq: 3
+}
+
+delete {
+  url: {{baseUrl}}/session
+  body: none
+  auth: inherit
+}
+
+headers {
+  Cookie: isisessid={{sessionCookie}}
+  X-CSRF-Token: {{csrfToken}}
+}
+
+script:pre-request {
+  
+  
+}
+
+script:post-response {
+  bru.setEnvVar("sessionCookie", "");
+  bru.setEnvVar("csrfToken", "");
+}

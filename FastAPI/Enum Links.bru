@@ -1,0 +1,26 @@
+meta {
+  name: Enum Links
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/link/enumerate
+  body: json
+  auth: inherit
+}
+
+params:query {
+  ~max_paths: 
+}
+
+headers {
+  Cookie: isisessid={{sessionCookie}}
+  X-CSRF-Token: {{csrfToken}}
+}
+
+body:json {
+  {
+    "path" : "/ifs/README.txt"
+  }
+}

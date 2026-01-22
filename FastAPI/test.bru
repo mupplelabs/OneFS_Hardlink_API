@@ -1,0 +1,16 @@
+meta {
+  name: test
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/test
+  body: none
+  auth: inherit
+}
+
+headers {
+  Cookie: isisessid={{sessionCookie}}
+  X-CSRF-Token: {{csrfToken}}
+}

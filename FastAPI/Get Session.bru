@@ -1,0 +1,16 @@
+meta {
+  name: Get Session
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/session
+  body: none
+  auth: inherit
+}
+
+headers {
+  Cookie: isisessid={{sessionCookie}}
+  X-CSRF-Token: {{csrfToken}}
+}

@@ -1,0 +1,27 @@
+meta {
+  name: Create Link
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/link/create
+  body: json
+  auth: inherit
+}
+
+params:query {
+  ~symbolic: true
+}
+
+headers {
+  Cookie: isisessid={{sessionCookie}}
+  X-CSRF-Token: {{csrfToken}}
+}
+
+body:json {
+  {
+    "target_path" : "/ifs/README.txt",
+    "source_path" : "/ifs/data/links/{{$randomFileName}}"
+  }
+}

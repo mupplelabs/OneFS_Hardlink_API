@@ -1,0 +1,31 @@
+meta {
+  name: Create Session
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/session
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "username" : "hardlink-user",
+    "password" : "a"
+  }
+}
+
+script:post-response {
+  //bru.setEnvVar("sessionCookie", res.headers['set-cookie'][0]);
+  //bru.setEnvVar("csrfToken", res.headers['x-csrf-token']);
+  const jar = bru.cookies.jar();
+  const sessionCookie = await jar.getCookie("{{baseUrl}}", "isisessid");
+  const xcsrfToken   = await jar.getCookie("{{baseUrl}}", "isicsrf");
+  bru.setEnvVar("sessionCookie", sessionCookie.value);
+  bru.setEnvVar("csrfToken", xcsrfToken.value);
+  console.log("sessionCookie : " + sessionCookie.value);
+  console.log("xcsrfToken : " + xcsrfToken.value);
+  
+}
