@@ -1,0 +1,28 @@
+this_app:
+  port: 8000
+  privileges:
+    - ISI_PRIV_LOGIN_PAPI
+    - ISI_PRIV_GET_SET
+    - ISI_PRIV_AUTH
+
+  #group: "superusers"
+
+  # pathlist :
+  #   - "/ifs/data/links"
+  #   - "/ifs/README.txt"
+  #   - "/ifs/s3"
+  
+remote_powerscale:
+  hostname: "192.168.49.91"
+  #PAPI_hostname: "192.168.49.201"
+  papi_port: 8080
+
+  ssh:
+    user: "hardlink-user"
+    port: 22
+    timeout: 10
+    #private_key_path: "./secrets/id_rsa.key"
+
+  zones:
+    - System
+    - S3
