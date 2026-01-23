@@ -170,7 +170,6 @@ print(r.json())
 ```
 
 ## Testing
-- Unit tests: run your project's test runner if present (e.g., `pytest`).
 - Integration testing: run against a test OneFS instance or a mocked PAPI.
 - Manual verification: after creating a link, verify on the cluster using cluster tools (e.g., `ls -l` and check link counts).
 
@@ -179,7 +178,6 @@ print(r.json())
 - Use least-privilege credentials for the OneFS account.
 - Treat OneFS session cookies/tokens as secrets; do not log them.
 - Use HTTPS between client ↔ API and API ↔ OneFS.
-- Add API-side authentication and CSRF protections if exposing to broader networks.
 
 ## Contributing
 This is a POC; contributions are welcome to:
@@ -192,9 +190,6 @@ If you send a PR, please:
 - Open an issue describing the change first for larger features
 - Add tests where applicable
 - Keep changes small and focused
-
-## License
-Specify your license here (e.g., MIT).
 
 ## Contact / Maintainer
 mupplelabs — open an issue on this repo.
