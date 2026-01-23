@@ -44,7 +44,6 @@ Security notes:
 - Simple REST endpoints to:
   - Create a hardlink
   - Verify existence / check link counts
-  - List recent operations
 - YAML-based configuration validated by Pydantic models
 - Demonstrates passthru/session-forwarding authentication to remain stateless
 - Example usage via curl and small client snippets
@@ -67,7 +66,28 @@ Note: The repository currently does not include a `requirements.txt` or a Docker
 
 ## Installation & Running
 
-This project is designed to run directly with Python or via uvicorn. There is no Docker configuration included in the repo at this time.
+The project runs directly with Python or via uvicorn. Follow these steps to install and run locally.
+
+1) Clone the repository
+
+```sh
+git clone https://github.com/mupplelabs/OneFS_Hardlink_API.git
+cd OneFS_Hardlink_API
+```
+
+2) Create and activate a virtual environment (recommended)
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+```
+
+3) Install dependencies
+
+```sh
+pip install --upgrade pip
+pip install -r requirements.txt
+```
 
 Run directly:
 - From the repository root (or ensure working directory is appropriate), start the app with:
