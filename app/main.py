@@ -92,6 +92,7 @@ async def validate_user(
         logging.debug(f"Unpacked username: {username}")
         # Get the token data
         status, ntoken = await papi.getToken()
+        logging.debug(f"Status code: {status} - Token data: {ntoken}")
         if status == 200:
             # Unpack the privileges from the token data
             tokenPrivs = [x['id'] for x in ntoken.get('ntoken', {}).get('privilege', {}) if x['permission'] != '-']
@@ -379,7 +380,7 @@ async def enum_links(request: enumRequest, max_paths: int = 1000,
     max_path = 1000 if max_paths > 1000 else max_paths
 
     # Construct the command to execute on the remote server
-    command = f"""[[ -d {path} ]] && echo "isDirectory" >&2 || sudo isi get --max-path {max_paths} -dL $(printf '%X' $(stat -f '%i' {path})) | awk '{"{print $6\"\\n\"$8}" }' """
+    command = f"""[[ -d {path} ]] && echo "isDirectory" >&2 || sudo isi get --max-path {max_paths} -dL $(printf '%X' $(stat -f '%i' {path})) | awk '{ str('{print $6"\\n"$8}') }' """
 
     # Execute the command on the remote server
     success , sshResponse = await simpleSSHClient(command, 
@@ -412,6 +413,7 @@ async def enum_links(request: enumRequest, max_paths: int = 1000,
         logging.error(f"User: {currToken.username} - Failed to enumerate links for file: {path} - Error: {sshResponse['error']}")
         raise HTTPException(status_code=http_status, detail=err_response) 
     else :
+    # Handle successful response
         http_status = 200
         LIN = sshResponse['message'].split('\n')[0]
         response = sshResponse['message'].replace(LIN + '\n', '')
