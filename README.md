@@ -59,7 +59,7 @@ Security notes:
 ## Requirements
 - OneFS/PowerScale cluster with management/API access and an account with required privileges.
 - Network connectivity between the API process and the OneFS management endpoint.
-- Python 3.8+ (this repository uses Pydantic and pydantic-settings).
+- Python 3.12+ (this repository uses Pydantic and pydantic-settings).
 - A properly configured YAML config file and any referenced SSH keys.
 
 Note: The repository currently does not include a `requirements.txt` or a Dockerfile. If you want, I can create a `requirements.txt` and a Dockerfile tailored to the project.
