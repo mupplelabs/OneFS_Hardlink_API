@@ -36,7 +36,7 @@ class papiHandler:
         self.host = host + f':{port}'
         self.papiVersion = papiVersion
         self.kwargs = kwargs
-        self.cookies = httpx.Cookie()
+        self.cookies = httpx.Cookies()
         self.headers : httpx.Headers = { 
             # Set the content-type of the request to application/json
             'content-type': "application/json",
@@ -45,7 +45,6 @@ class papiHandler:
             # Set the Referer of the request to the target server
             'Referer': f'https://{self.host}',
             # Set the X-CSRF-token of the request to the value of the isicsrf cookie
-            'X-CSRF-token': self.cookies.get('isicsrf', "EMPTY")
             }
 
     async def SessionConnect(self, username : str, password : str, services : list = ['platform']) -> tuple:
@@ -122,7 +121,7 @@ class papiHandler:
     
     def setCookie(self, cookie, csrfToken) -> None:
         self.cookies.update({'isisessid': cookie, 'isicsrf': csrfToken })
-        self.headers.update({'X-CSRF-Token': self.cookies.get('isicsrf', "EMPTY")})
+        self.headers.update({'X-CSRF-Token': csrfToken})
 
     async def getToken(self) -> tuple:
         """
