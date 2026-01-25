@@ -12,8 +12,9 @@ I built this project to explore and validate an approach for programmatically cr
 Primary motivations:
 - Provide a simple HTTP interface to create, verify and list hardlinks.
 - Demonstrate how REST access can be layered over management/operational APIs and CLI-only functionality on PowerScale.
-- Validate the authentication and session flow so clients can operate in a mostly stateless manner.
-- Surface potential edge-cases (permissions, metadata consistency, and operational workflow) before committing to a production design.
+- Validate the authentication and session flow between Client and PowerScale. (Passthru-Authentication.
+- Build a mostyly statless app
+- A reason to play with FastAPI
 
 Because this is a POC, the implementation focuses on clarity and experimentability rather than hardening, performance tuning, or production-grade error handling.
 
@@ -31,38 +32,42 @@ Key points:
 - The application uses the OneFS session cookie named by `SESSION_COOKIE_NAME` (default `isisessid`) to authenticate requests against the cluster's PAPI (see `app/etc/config.py`).
 - Two common modes:
   - Client-managed session: the client logs into OneFS directly, receives the OneFS session cookie/token, and calls this REST API presenting that session. The API forwards the cookie/token to OneFS when making PAPI requests.
-  - Passthru/login-as-proxy: the API accepts credentials, logs into OneFS on the client's behalf, and returns the OneFS session cookie so the client can present it on subsequent calls.
+    Challenge: OneFS stores the original Agent-Name as received during session setup, hence this requires some more "header-mangling".
+  - Passthru/login-as-proxy: (the default) the API accepts credentials, logs into OneFS on the client's behalf, and returns the OneFS session cookie so the client can present it on subsequent calls.
 - Because the API forwards the OneFS session and does not maintain server-side session state, the service can be horizontally scaled without a server-side session store. The app itself remains essentially stateless beyond ephemeral operation metadata.
 
 Security notes:
 - Use HTTPS for client↔API and API↔OneFS communication.
 - Treat OneFS session tokens as secrets — do not log or expose them.
+  (Which I already break, with the /test endpoint and in debug logging.)
 - Handle token expiry and renewal in client or API logic.
-- Add additional API-side auth (OAuth2, API keys, mTLS) before exposing publicly.
 
 ## Features (POC)
 - Simple REST endpoints to:
   - Create a hardlink
-  - Verify existence / check link counts
+  - Verify existence / enumerate hardlinks.
 - YAML-based configuration validated by Pydantic models
 - Demonstrates passthru/session-forwarding authentication to remain stateless
-- Example usage via curl and small client snippets
+- Example usage via FastAPI builtin swagger ui "/docs" (
+  - Does not handle OneFS' sesseion based authentication.
+  - Collection for Bruno (https://www.usebruno.com/)
 
 ## Important caveats & limitations
 - This is a proof-of-concept:
-  - No production-grade authentication, rate-limiting, or request validation is implemented.
+  - No rate-limiting, or request validation is implemented.
   - Concurrency, performance and large-scale testing are unaddressed.
   - Assume single-node/process usage; race conditions are possible in distributed scenarios.
 - Use on real data only after careful testing and audit in a non-production environment.
 - The code assumes you have appropriate OneFS/PowerScale API access and permissions to create hardlinks.
 
 ## Requirements
-- OneFS/PowerScale cluster with management/API access and an account with required privileges.
 - Network connectivity between the API process and the OneFS management endpoint.
 - Python 3.12+ (this repository uses Pydantic and pydantic-settings).
 - A properly configured YAML config file and any referenced SSH keys.
-
-Note: The repository currently does not include a `requirements.txt` or a Dockerfile. If you want, I can create a `requirements.txt` and a Dockerfile tailored to the project.
+- - OneFS/PowerScale cluster with management/API access and an account with required privileges to access via SSH.
+  - If not a "root" user this "service" account needs to be configured sudo permissions to be able to run "isi get"
+  - Minimum requirement for API users is ISI_PRIV_LOGIN_PAPI anything else can be configured via config.yaml.
+  - creating links and accessing the OneFS Filesystem then follows Filesystem permissions.
 
 ## Installation & Running
 
@@ -96,13 +101,6 @@ Run directly:
   ```
   (Adjust the path to `main.py` as needed depending on how you run it in your environment.)
 
-Run with uvicorn:
-- If the app exposes an ASGI `app` object in `app/main.py`:
-  ```sh
-  uvicorn app.main:app --host 0.0.0.0 --port 8000
-  ```
-  Adjust module path if your entrypoint differs.
-
 Notes:
 - The config loader expects a file named `config.yaml` in the process working directory. The repository contains `app/config.yaml`; either run the app from the `app/` directory or place/copy `app/config.yaml` to the working directory as `config.yaml` (or bind-mount it into a container if you containerize later).
 - The code prints configuration load errors and exits if `config.yaml` is missing or invalid.
@@ -132,7 +130,7 @@ Configuration is read from `config.yaml` and optional environment variables. The
   - `.env` is read by pydantic-settings (Settings.Config.env_file = ".env").
   - `SSH_KEY_PASSPHRASE` → `ssh_key_passphrase` (optional).
   - `SSH_USER_PASSWORD` → `ssh_user_password` (optional).
-  - `SESSION_COOKIE_NAME` and `PAPI_VERSION` have defaults in the settings model.
+  - `SESSION_COOKIE_NAME` and `PAPI_VERSION` have defaults in the settings model, but are currently not handled.
 
 Validation behaviors (common failure modes):
 - Missing `config.yaml` — app prints an error and exits.
@@ -146,7 +144,7 @@ Validation behaviors (common failure modes):
 These examples assume the API is running on http://localhost:8000 and that you present a OneFS session cookie when appropriate.
 
 1) Create a hardlink
-- Endpoint: POST /v1/hardlinks
+- Endpoint: POST /link/create
 - Payload:
   ```json
   {
@@ -156,39 +154,30 @@ These examples assume the API is running on http://localhost:8000 and that you p
   ```
 - Example curl (forwarding OneFS session cookie):
   ```sh
-  curl -X POST http://localhost:8000/v1/hardlinks \
+  curl -X POST http://localhost:8000/link/create \
     -H "Content-Type: application/json" \
     -H "Cookie: isisessid=YOUR_ONEFS_SESSION_COOKIE" \
+    -H "X-CSRF-token: your-isicsrf-token" \
     -d '{"source_path":"/ifs/data/original/file.txt","target_path":"/ifs/data/project/hardlink_file.txt"}'
   ```
 
 2) Check operation status
-- Endpoint: GET /v1/hardlinks/{id}
-  ```sh
-  curl -H "Cookie: isisessid=YOUR_ONEFS_SESSION_COOKIE" http://localhost:8000/v1/hardlinks/op-12345
+- Endpoint: GET /link/enumerate
+- Payload:
+  ```json
+  {
+    "path": "/ifs/data/original/file.txt"
+  }
   ```
-
-3) Verify file link count
-- Endpoint: GET /v1/verify?path=/ifs/data/original/file.txt
+- Example curl (forwarding OneFS session cookie):
   ```sh
-  curl -H "Cookie: isisessid=YOUR_ONEFS_SESSION_COOKIE" "http://localhost:8000/v1/verify?path=/ifs/data/original/file.txt"
+  curl -X GET http://localhost:8000/link/enumerate
+    -H "Content-Type: application/json" \
+    -H "Cookie: isisessid=YOUR_ONEFS_SESSION_COOKIE" \
+    -H "X-CSRF-token: your-isicsrf-token" \
+    -d '{"path":"/ifs/data/original/file.txt"}'
   ```
-
-Client (Python requests) example showing cookie forwarding:
-```python
-import requests
-
-base = "http://localhost:8000/v1"
-cookies = {"isisessid": "YOUR_ONEFS_SESSION_COOKIE"}
-
-payload = {
-    "source_path": "/ifs/data/original/file.txt",
-    "target_path": "/ifs/data/project/hardlink_file.txt"
-}
-r = requests.post(f"{base}/hardlinks", json=payload, cookies=cookies)
-print(r.json())
-```
-
+  
 ## Testing
 - Integration testing: run against a test OneFS instance or a mocked PAPI.
 - Manual verification: after creating a link, verify on the cluster using cluster tools (e.g., `ls -l` and check link counts).
