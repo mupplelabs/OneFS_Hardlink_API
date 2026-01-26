@@ -1,5 +1,4 @@
 from pathlib import Path
-from logging import Logger
 import yaml
 import sys
 
@@ -19,21 +18,6 @@ class SSHConfig(BaseModel):
     def key_must_exist(cls, v: Path):
         if not v.exists():
             raise ValueError(f"SSH key not found: {v}")
-        return v
-
-class ConsoleLoggingConfig(BaseModel):
-    enabled: bool = True
-
-class FileLoggingConfig(BaseModel):
-    enabled     : bool = False
-    path        : Path
-    max_bytes   : int = 10_000_000
-    backup_count: int = 5
-
-    @field_validator("path")
-    @classmethod
-    def ensure_parent_exists(cls, v: Path):
-        v.parent.mkdir(parents=True, exist_ok=True)
         return v
 
 class appConfig(BaseModel):
@@ -93,12 +77,12 @@ class Settings(BaseSettings):
     ssh_user_password   : str | None = Field(default=None, env="SSH_USER_PASSWORD")
 
     class Config:
-        env_file = ".env"
+        env_file = Path(__file__).absolute().parent.parent / ".env"
 
 def load_settings() -> Settings:
-    logger = Logger(__name__)
+    yamlPath = Path(__file__).absolute().parent.parent / "config.yaml"
     try:
-        with open("config.yaml", "r") as f:
+        with open(yamlPath, "r") as f:
             data = yaml.safe_load(f)       
         settings = Settings(**data)
     except FileNotFoundError as e:

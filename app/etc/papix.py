@@ -1,19 +1,7 @@
-from pydantic import BaseModel
 import httpx
 import json 
 
 class papiHandler:
-
-    class CookiePolicy(BaseModel):
-        key : str 
-        value : str 
-        path : str 
-        samesite : str
-        secure : bool
-        httponly : bool
-        @classmethod
-        def from_dict(cls, data: dict):
-            return cls(**data)
 
     def __init__(self, host : str, port : int = 8080, papiVersion : int = 18, userAgent : str = "TEST/1.0", **kwargs) -> None:
         """
@@ -82,36 +70,7 @@ class papiHandler:
         data = res.read()
         self.cookies.extract_cookies(res)
         self.headers.update({'X-CSRF-Token': self.cookies.get('isicsrf', "EMPTY")})
-        cookieJar = []
-        for cookie in res.headers.get_list('Set-Cookie'):
-            cookieJar.append(self.cookieParser(cookie))
-        return res.status_code, self.cookies, cookieJar, json.loads(data.decode("utf-8"))
-    
-    def cookieParser(self, cookie: str) -> CookiePolicy:
-        """
-        Parse the cookie string and return a CookiePolicy object.
-
-        Parameters
-        ----------
-        cookie : str
-            The cookie string to parse.
-
-        Returns
-        -------
-        CookiePolicy
-            A CookiePolicy object containing the parsed cookie data.
-        """
-        CookieTmp = cookie.split(';')
-        CookieJar = {}
-        for item in CookieTmp:
-            if 'isisessid' in item.split('=')[0] or 'isicsrf' in item.split('=')[0]:
-                # Parse the isisessid or isicsrf cookie
-                CookieJar.update({'key': item.split('=')[0].strip(), 'value' : item.split('=')[1]})
-            else :
-                # Parse the other cookie parameters
-                CookieJar.update({item.split('=')[0].lower().strip() : item.split('=')[1] if len(item.split('=')) > 1 else True})
-        # Return the parsed cookie data as a CookiePolicy object
-        return self.CookiePolicy.from_dict(CookieJar)
+        return res.status_code, self.cookies, res.headers, json.loads(data.decode("utf-8"))
 
     async def getSession(self) -> tuple:
         return await self.sendPAPIRequest('/session/1/session', 'GET')
