@@ -2,12 +2,14 @@ from fastapi import FastAPI, Response, Body, HTTPException, Security, Depends
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader, APIKeyCookie
 from pydantic import BaseModel
+from pathlib import Path
 import uvicorn
 import logging
+import sys
+
 
 from etc.papix import papiHandler
 from etc.sshHelpers import simpleSSHClient, cleanErrorMessage
-from etc.logging_setup import setup_logging
 from etc.config import settings
 
 class sessionbody(BaseModel):
@@ -208,7 +210,7 @@ async def create_session(sessionJson: sessionbody) :
                        verify=False)
     username = sessionJson.username
     password = sessionJson.password
-    stat, session_cookies, cookieJar, data = await papi.SessionConnect(username, password)
+    stat, session_cookies, upstream_headers, data = await papi.SessionConnect(username, password)
     
     # Check the status code
     if stat != 201 :
@@ -217,16 +219,24 @@ async def create_session(sessionJson: sessionbody) :
     # Create a session response object
     else :
         sessionresp = sessionResponse(**data)
-        headers = { "X-CSRF-token" : session_cookies.get('isicsrf') }
         logging.info(f"Session created for user: {sessionresp.username}")
         
         # Create the response object
-        resp = JSONResponse(content=sessionresp.model_dump(), headers=headers, status_code=stat)
-        
-        # Set the cookies
-        for cookie in cookieJar :
-            resp.set_cookie(key=cookie.key, value=cookie.value, httponly=cookie.httponly, samesite=cookie.samesite, secure=cookie.secure, path=cookie.path)
-            logging.debug(f"cookie: {cookie.key}, value={cookie.value}, httponly={cookie.httponly}, samesite={cookie.samesite}, secure={cookie.secure}, path={cookie.path}")
+
+        resp = JSONResponse(content=sessionresp.model_dump(), status_code=stat)
+
+        # Copy response headers except hop-by-hop and Set-Cookie (handle Set-Cookie separately)
+        for k, v in upstream_headers.items():
+            kl = k.lower()
+            if kl in {"content-length", "transfer-encoding", "connection"}:
+                continue
+            if kl == "set-cookie":
+                continue
+            resp.headers[k] = v
+
+        for setCookieValue in upstream_headers.get_list("set-cookie"):
+            resp.headers.append( "Set-Cookie", setCookieValue )  
+        logging.debug(f"Response headers: {resp.headers}")
     return resp
 
 @app.delete("/session", status_code=204,
@@ -380,7 +390,7 @@ async def enum_links(request: enumRequest, max_paths: int = 1000,
     max_path = 1000 if max_paths > 1000 else max_paths
 
     # Construct the command to execute on the remote server
-    command = f"""[[ -d {path} ]] && echo "isDirectory" >&2 || sudo isi get --max-path {max_paths} -dL $(printf '%X' $(stat -f '%i' {path})) | awk '{ str('{print $6"\\n"$8}') }' """
+    command = f"""[[ -d {path} ]] && echo "isDirectory" >&2 || sudo isi get --max-path {max_paths} -dL $(printf '%X' $(stat -f '%i' {path})) | awk '{{print $6"\\n"$8}}' """
 
     # Execute the command on the remote server
     success , sshResponse = await simpleSSHClient(command, 
@@ -445,4 +455,9 @@ def checkPath(path : str, zonePath : str = None, pathFilter : list = None) :
             raise HTTPException(status_code=403, detail="Forbidden.")
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=settings.this_app.port, log_config="log_conf.yaml")
+    # Run the FastAPI app
+    try :
+        uvicorn.run(app, host="0.0.0.0", port=settings.this_app.port, log_config="log_conf.yaml")
+    except FileNotFoundError as e:
+        print(f"{e.strerror}: {e.filename}", file=sys.stderr)
+        exit(1)
