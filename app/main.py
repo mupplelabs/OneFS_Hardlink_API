@@ -55,6 +55,9 @@ from fastapi.security import APIKeyCookie
 session_cookie  = APIKeyCookie(name=settings.SESSION_COOKIE_NAME, auto_error=False)
 csrf_token      = APIKeyHeader(name="X-CSRF-Token", auto_error=False)
 
+# this one is potentially slow as it retrieves date from the connected clusters with several PAPI calls and processes them.
+# Implement some form of caching eg. using aiocache and a redis instance.
+
 async def validate_user(
     session_id: str | None = Depends(session_cookie),
     csrf_token: str | None = Depends(csrf_token),
