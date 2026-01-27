@@ -18,14 +18,12 @@ body:json {
 }
 
 script:post-response {
-  //bru.setEnvVar("sessionCookie", res.headers['set-cookie'][0]);
-  //bru.setEnvVar("csrfToken", res.headers['x-csrf-token']);
   const jar = bru.cookies.jar();
   const sessionCookie = await jar.getCookie("{{baseUrl}}", "isisessid");
-  const xcsrfToken   = await jar.getCookie("{{baseUrl}}", "isicsrf");
-  bru.setEnvVar("sessionCookie", sessionCookie.value);
-  bru.setEnvVar("csrfToken", xcsrfToken.value);
+  // const xcsrfToken   = await jar.getCookie("{{baseUrl}}", "isicsrf");
+  const xcsrfToken = await res.getHeader("x-csrf-token")
+  console.log("xcsrfToken : " + xcsrfToken);
+  bru.setEnvVar("csrfToken", xcsrfToken);
   console.log("sessionCookie : " + sessionCookie.value);
-  console.log("xcsrfToken : " + xcsrfToken.value);
-  
+  bru.setEnvVar("sessionCookie", sessionCookie.value);
 }
