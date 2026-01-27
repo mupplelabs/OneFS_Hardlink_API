@@ -1,5 +1,10 @@
 this_app:
   port: 8000
+  debug: False 
+  ssl:
+    certfile: "./secrets/ssl/cert.pem"
+    keyfile: "./secrets/ssl/key.pem"
+
   privileges:
     - ISI_PRIV_LOGIN_PAPI
     - ISI_PRIV_GET_SET

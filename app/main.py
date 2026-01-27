@@ -3,10 +3,11 @@ from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader, APIKeyCookie
 from pydantic import BaseModel
 from pathlib import Path
+import ssl
 import uvicorn
 import logging
 import sys
-
+import os
 
 from etc.papix import papiHandler
 from etc.sshHelpers import simpleSSHClient, cleanErrorMessage
@@ -24,8 +25,8 @@ class sessionResponse(BaseModel):
     timeout_inactive : int
    
 class userToken(BaseModel):
-    session         : str
-    csrftoken       : str
+    session         : str | None = None
+    csrftoken       : str | None = None
     username        : str
     is_privileged   : bool
     zone_id         : str
@@ -46,7 +47,7 @@ class enumResponse(BaseModel):
     links : list
     LIN : str
 
-app = FastAPI(title=settings.this_app.TITLE, version=settings.this_app.VERSION)
+app = FastAPI(title=settings.this_app.TITLE, version=settings.this_app.VERSION, debug=settings.this_app.debug)
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import APIKeyCookie
@@ -153,7 +154,7 @@ async def validate_user(
             raise HTTPException(status_code=status, detail=ntoken.get('message'))
           
 
-@app.get("/test", response_model=userToken, status_code=200)
+@app.get("/test", response_model=userToken, status_code=200, include_in_schema=False)
 async def test(
     session     : str   = Security(APIKeyCookie(name=settings.SESSION_COOKIE_NAME)),
     csrfToken   : str   = Security(APIKeyHeader(name="X-CSRF-Token")),
@@ -174,18 +175,23 @@ async def test(
     """
     # Create the response body
     respBody = {
-        "session"       : session,  # The session cookie
-        "csrftoken"     : csrfToken,  # The CSRF token
         "username"      : userToken.username,  # The username
         "is_privileged" : userToken.is_privileged,  # If the user is privileged
         "zone_id"       : userToken.zone_id,  # The access zone ID
         "zone_path"     : userToken.zone_path,  # The access zone path
         "groups"        : userToken.groups  # The groups the user is a member of
     }
+    if app.debug :
+        respBody.update(
+            {
+                "session"       : session,   # The session cookie
+                "csrftoken"     : csrfToken  # The CSRF token
+            }
+        )
     return respBody
 
 @app.post("/session", 
-          response_model=sessionResponse, status_code=201) 
+          response_model=sessionResponse, status_code=201)
 async def create_session(sessionJson: sessionbody) :
     """
     Creates a new session to the specified host.
@@ -210,7 +216,7 @@ async def create_session(sessionJson: sessionbody) :
                        verify=False)
     username = sessionJson.username
     password = sessionJson.password
-    stat, session_cookies, upstream_headers, data = await papi.SessionConnect(username, password)
+    stat, session_cookies , upstream_headers, data = await papi.SessionConnect(username, password)
     
     # Check the status code
     if stat != 201 :
@@ -218,12 +224,11 @@ async def create_session(sessionJson: sessionbody) :
     
     # Create a session response object
     else :
-        sessionresp = sessionResponse(**data)
+        sessionresp = sessionResponse(**data) # Only here to validate against the pydantic model
+        if app.debug :
+            data.update({"isisessid" : session_cookies.get("isisessid"), "x-csrf-token" : session_cookies.get("isicsrf")})
         logging.info(f"Session created for user: {sessionresp.username}")
-        
-        # Create the response object
-
-        resp = JSONResponse(content=sessionresp.model_dump(), status_code=stat)
+        resp = JSONResponse(content=data, status_code=stat)
 
         # Copy response headers except hop-by-hop and Set-Cookie (handle Set-Cookie separately)
         for k, v in upstream_headers.items():
@@ -347,13 +352,13 @@ async def create_link(
     
     # Handle errors
     if not status:
-        if 'No such' in sshResponse:
+        if 'No such' in sshResponse['error']:
             http_status = 404
-        elif 'Permission denied' in sshResponse:
+        elif 'Permission denied' in sshResponse['error']:
             http_status = 403
-        elif 'File exists' in sshResponse:
+        elif 'File exists' in sshResponse['error']:
             http_status = 409
-        elif 'Is a directory' in sshResponse:
+        elif 'Is a directory' in sshResponse['error']:
             http_status = 400
         else:
             http_status = 500
@@ -456,8 +461,18 @@ def checkPath(path : str, zonePath : str = None, pathFilter : list = None) :
 
 if __name__ == "__main__":
     # Run the FastAPI app
+    os.chdir(Path(__file__).parent.resolve()) # change to Working_dir
+
     try :
-        uvicorn.run(app, host="0.0.0.0", port=settings.this_app.port, log_config="log_conf.yaml")
+        uvicorn.run(app, host="0.0.0.0", 
+                    port=settings.this_app.port, 
+                    log_config="log_conf.yaml",
+                    ssl_certfile=settings.this_app.ssl.certfile, 
+                    ssl_keyfile=settings.this_app.ssl.keyfile,
+                    ssl_keyfile_password=settings.ssl_key_passphrase,
+                    ssl_cert_reqs=ssl.CERT_NONE,
+                    ssl_version=ssl.PROTOCOL_TLSv1_2
+                    )
     except FileNotFoundError as e:
         print(f"{e.strerror}: {e.filename}", file=sys.stderr)
         exit(1)
